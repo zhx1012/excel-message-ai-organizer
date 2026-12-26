@@ -1,0 +1,30 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local configuration and runtime data
+.env
+.env.*
+!.env.example
+*.log
+*.xlsx
+*.xls
+*.xlsm
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local browser QA scripts and the separate 8001 project
+*.mjs
+/留言整理平台/
+
+# Local rollback snapshots
+rollback-before-optimization-*/

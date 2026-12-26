@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+留言整理平台/
+__pycache__
+*.py[cod]
+*.log
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.env
+.research-round-*.mjs
+tests
+*.xlsx
+*.xls
+*.xlsm
+rollback-before-optimization-*/
