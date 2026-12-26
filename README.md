@@ -1,0 +1,140 @@
+# 留言筛选与 AI 整理台
+
+一个在浏览器中批量筛选和整理 Excel/CSV 留言的工具。用户可以设置精确日期时间范围，检查命中记录，配置兼容模型接口进行整理，再按来源文件或汇总表导出 `.xlsx` 结果。表格不会上传到应用服务器。
+
+## 功能
+
+- 支持 `.xlsx`、`.xlsm`、`.xls` 和 `.csv` 文件。
+- 一次最多选择 20 个文件，每份不超过 25 MB。
+- 显示批次文件总大小，并在读取后估算工作表、行数和单元格数量；总量超过 100 MB 或 500 万单元格时提示拆分处理。该提示不增加跨文件硬限制。
+- 查看工作表并调整每张表的表头行、日期列和是否参与筛选。
+- 在同一个日期时间选择面板中设置开始和结束时刻，精确到秒，起止时刻均包含在筛选范围内。
+- 查看每个文件和工作表的筛选数量，并预览最多 5 条命中记录。
+- 筛选结果包含隐藏的来源行号元数据，AI 处理界面和汇总表使用源工作表行号。
+- 日期筛选后通过用户填写的 OpenAI Chat Completions 兼容接口进行分类。
+- 可以选择发送给模型的来源字段，并预览一条实际请求内容；默认按常见分类字段名推荐选择，无法识别时不默认勾选，需手动选择。
+- 支持用一条命中记录试请求。模型任务最多并发 3 条，单条请求超时后最多重试 3 次，支持按 Retry-After 等待和对不支持 JSON 模式的接口降级重试。
+- 可人工编辑 AI 分类、国家、复核标记和判断依据，并查看逐条处理状态及错误信息。
+- 可以按来源文件导出筛选结果，也可以导出包含全部命中记录的汇总表。未完成记录会保留来源数据，并在导出中标记状态。
+- Excel 解析、预览和日期筛选在浏览器 Worker 中完成，表格库随项目静态托管。
+
+## 使用方式
+
+1. 在浏览器中选择或拖入 Excel/CSV 文件；文件只在本机浏览器中读取。
+2. 确认每个文件中需要处理的工作表、表头行和日期列。系统会根据表头提供建议，也可以手动修改。
+3. 选择开始和结束日期时间。开始时刻默认为 `00:00:00`，结束时刻默认为 `23:59:59`，也可以按需调整。
+4. 点击“筛选并预览”，检查各文件和工作表的命中数量及预览记录。
+5. 检查日期筛选结果，填写模型接口地址、模型 ID 和 API Key，勾选发送字段并查看预览。可先试请求一条记录，再开始 AI 整理。
+6. 检查并修订逐条结果，然后导出各来源文件或汇总表。
+
+每个输入文件对应一个独立输出工作簿，选中的多个工作表会保留为独立结果工作表。筛选文件中的隐藏列保存源工作表行号，AI 处理和汇总表使用该行号。汇总表将全部命中记录放在一个工作表中，并包含来源文件、工作表和原始行号。
+
+## 日期和 Excel 处理规则
+
+- 自动识别常见的“日期”“时间”“date”“time”列名，表头行和日期列都可以手动调整。
+- 支持 Excel 日期单元格、Excel 日期序列、带时刻的日期文本、`YYYY-MM-DD`、`YYYY/MM/DD`、`YYYYMMDD` 和常见中文年月日文本。
+- CSV 支持 UTF-8（含 BOM）、UTF-16 和常见中文 GB18030 编码；CSV 结果统一生成 `.xlsx` 工作簿。
+- 筛选使用实际日期和时刻比较。填写的开始、结束时刻均包含在结果范围内。
+- 带 Z 或时区偏移的 ISO 8601 日期时刻会转换到浏览器本地时间后参与筛选。
+- 无法识别日期的非空数据行会跳过，并在结果中显示跳过数量。
+- 每张工作表最多读取 100,000 行、256 列及 2,000,000 个单元格。
+- 结果保留所选表头及范围内的记录。程序创建新的 `.xlsx` 文件，不保留原文件格式、样式、宏或公式定义。公式单元格使用源文件中已保存的计算值。
+
+## 数据处理和隐私
+
+日期筛选和工作簿生成在当前浏览器中完成，应用服务器没有 Excel 上传、筛选或结果下载接口。生成的文件通过浏览器本地下载。
+
+配置模型接口后，日期范围内命中记录中已勾选的来源字段会从浏览器直接发送到用户填写的模型服务商。单条发送内容可在页面预览，日期范围外记录不会发送。API Key 只保存在当前页面内存中，页面刷新或关闭后需要重新填写。模型服务商的数据保留和处理方式以该服务商的政策为准，模型接口需要允许浏览器跨域请求。
+
+浏览器访问服务时仍会从部署服务器加载网页、脚本、样式和随项目提供的 SheetJS 库，但这些请求不包含所选表格。页面由服务器提供的脚本会在浏览器中执行。
+
+## Docker Compose 部署
+
+需要 Docker Engine 或 Docker Desktop，以及 Docker Compose 插件。
+
+```sh
+docker compose up --build -d
+```
+
+浏览器访问 `http://localhost:8000`。本地 Docker 默认只绑定 `127.0.0.1`，不会直接暴露给局域网；表格文件和结果均留在该浏览器，不会发往运行页面的服务。也可以部署到受信任的服务器：服务只托管页面和静态资源，表格仍由访问者自己的浏览器处理。确需局域网访问时，再通过 `.env` 将 `APP_BIND` 改为合适的地址：
+
+```dotenv
+APP_BIND=0.0.0.0
+APP_PORT=8000
+```
+
+查看容器状态和日志：
+
+```sh
+docker compose ps
+docker compose logs -f message-filter
+```
+
+停止服务：
+
+```sh
+docker compose down
+```
+
+容器以非 root 用户运行，采用只读根文件系统、移除 Linux capabilities、`no-new-privileges` 和临时文件系统。`/tmp` 大小为 1 GB，应用容器限制为 1 GB 内存和 1.5 CPU。表格计算使用用户浏览器的资源，应用容器只提供页面静态文件。
+
+## 本地开发
+
+需要 Python 3.12 或兼容版本，以及 Node.js 20 或兼容版本（仅用于运行处理逻辑测试）。
+
+Windows PowerShell：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+macOS 或 Linux：
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+打开 `http://127.0.0.1:8000`。
+
+运行测试：
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -v
+node --test tests/test_browser_processing.cjs tests/test_ai_processing.cjs
+```
+
+## 项目结构
+
+```text
+main.py                  FastAPI 页面与静态资源服务
+requirements.txt        应用运行依赖
+requirements-test.txt   应用和测试依赖
+static/index.html        页面结构与使用说明
+static/app.js            文件选择、日期选择、预览和本地下载交互
+static/excel-processing.js 浏览器端 Excel 读取、日期识别、筛选和生成
+static/processor-worker.js 浏览器后台处理 Worker
+static/ai-processing.js  模型请求重试和并发任务调度
+static/merged-ai.js      AI 结果复核及按文件和汇总表导出
+static/vendor/           本地托管的 SheetJS CE 0.20.3 及 Apache-2.0 许可证
+static/styles.css        响应式 Apple 风格界面
+static/favicon.svg       浏览器标签图标
+tests/                   浏览器处理逻辑与静态页面接口测试
+Dockerfile               容器镜像
+compose.yaml             Docker Compose 配置
+```
+
+## 许可证
+
+本项目根据 [MIT License](LICENSE) 授权。使用、修改和再发布时，请保留版权声明与许可证文本。
+
+## 参考资料
+
+- [SheetJS 项目](https://github.com/SheetJS/sheetjs)
+- [Postgram 示例](https://github.com/ninenox/postgram)
