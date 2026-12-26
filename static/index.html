@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <title>留言筛选与 AI 整理台</title>
+    <link rel="icon" href="/static/favicon.svg?v=20261212-icon" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261226-design-3" />
+    <script src="/static/classification-rules.js?v=merged-1" defer></script>
+    <script src="/static/app.js?v=20261226-optimization-3" defer></script>
+    <script src="/static/ai-processing.js?v=20261226-optimization-2" defer></script>
+    <script src="/static/merged-ai.js?v=20261226-optimization-3" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="留言日期筛选台首页">
+        <span class="brand-mark" aria-hidden="true">留</span>
+        <span>留言筛选台</span>
+      </a>
+      <div class="topbar-actions">
+        <button id="openHelpButton" class="help-button" type="button" aria-haspopup="dialog" aria-controls="helpDialog">
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="7.25"></circle>
+            <path d="M8.15 7.55a1.9 1.9 0 1 1 3.45 1.1c-.85.85-1.6 1.2-1.6 2.55"></path>
+            <path d="M10 14.25v.05"></path>
+          </svg>
+          <span>使用说明</span>
+        </button>
+        <span class="privacy-note"><span class="status-dot"></span>原始表格不上传应用服务器</span>
+      </div>
+    </header>
+
+    <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpDialogTitle">
+      <div class="help-dialog-content">
+        <header class="help-dialog-header">
+          <div>
+            <h2 id="helpDialogTitle">使用说明</h2>
+            <p>按步骤筛选、整理留言，再按来源文件或汇总表导出 Excel。</p>
+          </div>
+          <button id="closeHelpDialog" class="dialog-close" type="button" aria-label="关闭使用说明">×</button>
+        </header>
+
+        <div class="help-dialog-body">
+          <ol class="help-steps">
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">01</span>
+              <div>
+                <h3>选择 Excel 或 CSV 文件</h3>
+                <p>拖入文件或点击“选择文件”。表格仅在当前浏览器读取，不会上传到服务器。支持 .xlsx、.xlsm、.xls、.csv，单次最多 20 份，每份不超过 25 MB。</p>
+              </div>
+            </li>
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">02</span>
+              <div>
+                <h3>核对工作表和日期列</h3>
+                <p>文件读取完成后，勾选要筛选的工作表，并确认每张表的表头行和日期列。系统会提供识别建议，也可以手动调整。</p>
+              </div>
+            </li>
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">03</span>
+              <div>
+                <h3>设置起止日期和时刻</h3>
+                <p>在同一个面板中选择起止日期和时刻。开始时刻默认为 00:00:00，结束时刻默认为 23:59:59，可按需调整。筛选会包含填写的开始与结束时刻。</p>
+              </div>
+            </li>
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">04</span>
+              <div>
+                <h3>预览并下载结果</h3>
+                <p>点击“筛选并预览”，查看每份文件、每张工作表的命中数量和前 5 条记录。单份下载会生成对应的 .xlsx 文件。</p>
+              </div>
+            </li>
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">05</span>
+              <div>
+                <h3>配置 AI 整理</h3>
+                <p>填写 OpenAI Chat Completions 兼容接口地址、模型 ID 和 API Key，选择要发送的来源字段并查看单条请求预览。未识别到推荐字段时，请手动勾选。可以先点击“试请求一条”。</p>
+              </div>
+            </li>
+            <li class="help-step">
+              <span class="help-step-number" aria-hidden="true">06</span>
+              <div>
+                <h3>复核并导出 AI 结果</h3>
+                <p>开始整理命中记录后，可编辑分类、标准国家、复核标记和判断依据，也可以重试失败记录。处理后可按来源文件导出，或导出汇总表。</p>
+              </div>
+            </li>
+          </ol>
+
+          <section class="help-notes" aria-labelledby="helpNotesTitle">
+            <h3 id="helpNotesTitle">文件处理说明</h3>
+            <ul>
+              <li>“下载全部结果”会为每份原文件逐个发起独立下载，不会打包成 ZIP。浏览器询问是否允许多个下载时，请选择允许。</li>
+              <li>无法识别日期的记录会跳过，并在结果中显示跳过数量。Excel 日期单元格、日期序列和常见日期文本均可识别。</li>
+              <li>带 Z 或时区偏移的 ISO 8601 日期时刻会转换为当前浏览器本地时间参与筛选。</li>
+              <li>CSV 支持 UTF-8（含 BOM）、UTF-16 和常见中文 GB18030 编码；CSV 筛选结果会生成新的 .xlsx 文件。</li>
+              <li>表格读取、日期筛选和文件生成在当前浏览器完成，文件不会上传到本应用服务器。试请求或开始 AI 整理时，日期范围内命中记录的来源字段中，只有你勾选的字段会从浏览器发送到填写的模型服务商；发送前可以查看单条内容预览。API Key 仅保存在当前页面内存中，刷新或关闭页面后需要重新填写。</li>
+              <li>原文件不会被覆盖。结果为新建的 .xlsx 文件，不保留原表格样式、宏或公式定义，公式单元格使用文件中已保存的计算值。</li>
+            </ul>
+          </section>
+        </div>
+
+        <footer class="help-dialog-actions">
+          <button id="dismissHelpButton" class="button button-primary" type="button">知道了</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <main class="page-shell">
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <p class="hero-kicker">Excel 留言筛选</p>
+          <h1 id="page-title">按日期，找到<br />需要的留言。</h1>
+          <p class="hero-description">
+            在浏览器中选择一份或多份表格，设置日期范围。本地生成的筛选结果按原文件分别下载。
+          </p>
+        </div>
+        <div class="workflow-legend" aria-label="筛选流程">
+          <span><b>01</b> 选择表格</span>
+          <i aria-hidden="true"></i>
+          <span><b>02</b> 设置时段</span>
+          <i aria-hidden="true"></i>
+          <span><b>03</b> 预览下载</span>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <aside class="control-panel" aria-label="筛选设置">
+          <div class="panel-heading">
+            <div>
+              <h2>日期与时间</h2>
+              <p>选择需要保留的时间范围</p>
+            </div>
+          </div>
+
+          <div class="date-fields">
+            <label class="field-label" for="rangeDateButton">日期范围</label>
+            <button id="rangeDateButton" class="date-time-field range-date-field" type="button" aria-haspopup="dialog" aria-controls="dateTimeDialog">
+              <span class="date-time-value">选择开始和结束日期</span>
+              <span class="date-time-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" focusable="false">
+                  <rect x="2.5" y="4" width="15" height="13" rx="2.5"></rect>
+                  <path d="M6 2.75v2.5M14 2.75v2.5M2.75 8h14.5"></path>
+                  <path d="M6.5 12.2h7M6.5 14.6h4.4"></path>
+                </svg>
+              </span>
+            </button>
+            <input id="startDate" name="start_date" type="hidden" />
+            <input id="endDate" name="end_date" type="hidden" />
+          </div>
+
+          <div class="range-hint">
+            <span class="hint-line" aria-hidden="true"></span>
+            <p>默认包含开始日和结束日的完整一天。</p>
+          </div>
+
+          <button id="filterButton" class="button button-primary" type="button" disabled>
+            筛选并预览
+          </button>
+          <p class="expiry-note">日期筛选在浏览器本地完成。调用模型前可选择并预览发送字段。关闭页面后临时结果会清除。</p>
+        </aside>
+
+        <section class="file-panel" aria-labelledby="files-title">
+          <div class="panel-heading file-panel-heading">
+            <div>
+              <h2 id="files-title">选择 Excel 或 CSV 文件</h2>
+              <p>可同时选择多份 Excel 或 CSV，原始文件不上传应用服务器</p>
+            </div>
+            <button id="clearFilesButton" class="text-button" type="button" hidden>清空</button>
+          </div>
+
+          <input
+            id="fileInput"
+            class="visually-hidden"
+            type="file"
+            accept=".xlsx,.xlsm,.xls,.csv"
+            multiple
+          />
+          <div id="dropZone" class="drop-zone" role="group" aria-label="拖入或选择表格文件" aria-describedby="upload-note">
+            <div class="drop-mark" aria-hidden="true">
+              <svg viewBox="0 0 36 36" focusable="false">
+                <path d="M18 24V8m0 0-6 6m6-6 6 6M8 22v7h20v-7"></path>
+              </svg>
+            </div>
+            <div class="drop-copy">
+              <p class="drop-title">把表格拖到这里</p>
+              <p class="drop-subtitle">或从电脑中选择文件</p>
+            </div>
+            <button id="chooseFilesButton" class="button button-secondary" type="button">选择文件</button>
+          </div>
+          <p id="upload-note" class="upload-note">支持 .xlsx、.xlsm、.xls、.csv，每份不超过 25 MB，最多 20 份。</p>
+          <div class="batch-summary-row">
+            <p id="batchSummary" class="batch-summary" aria-live="polite" hidden></p>
+            <button id="cancelLocalTaskButton" class="button button-secondary button-small" type="button" hidden>取消当前本地处理</button>
+          </div>
+
+          <div id="statusMessage" class="status-message" role="status" aria-live="polite" hidden></div>
+          <div id="fileConfigurations" class="file-configurations" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <dialog id="dateTimeDialog" class="date-time-dialog" aria-labelledby="dateTimeDialogTitle">
+        <div class="date-time-dialog-content">
+          <header class="date-time-dialog-header">
+            <div>
+              <h2 id="dateTimeDialogTitle">选择日期范围</h2>
+              <p id="dateTimeDialogSubtitle">先选开始日期，再选结束日期</p>
+            </div>
+            <button id="closeDateTimeDialog" class="dialog-close" type="button" aria-label="关闭">×</button>
+          </header>
+
+          <div class="date-time-picker-layout">
+            <section class="calendar-section" aria-label="选择日期">
+              <div id="rangeSelectionSummary" class="range-selection-summary">请选择开始日期</div>
+              <div class="calendar-header">
+                <button id="previousMonthButton" class="month-button" type="button" aria-label="上个月">‹</button>
+                <p id="calendarMonthLabel" class="calendar-month-label"></p>
+                <button id="nextMonthButton" class="month-button" type="button" aria-label="下个月">›</button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+              </div>
+              <div id="calendarDays" class="calendar-days" role="group" aria-label="日期"></div>
+            </section>
+
+            <section class="time-section" aria-labelledby="timeSectionTitle">
+              <h3 id="timeSectionTitle">精确时间</h3>
+              <div class="range-time-group">
+                <span class="range-time-label">开始</span>
+                <div class="time-selects">
+                <label>
+                  <span>时</span>
+                  <select id="startHourSelect" aria-label="开始小时"></select>
+                </label>
+                <span class="time-separator" aria-hidden="true">:</span>
+                <label>
+                  <span>分</span>
+                  <select id="startMinuteSelect" aria-label="开始分钟"></select>
+                </label>
+                <span class="time-separator" aria-hidden="true">:</span>
+                <label>
+                  <span>秒</span>
+                  <select id="startSecondSelect" aria-label="开始秒"></select>
+                </label>
+                </div>
+              </div>
+              <div class="range-time-group">
+                <span class="range-time-label">结束</span>
+                <div class="time-selects">
+                <label>
+                  <span>时</span>
+                  <select id="endHourSelect" aria-label="结束小时"></select>
+                </label>
+                <span class="time-separator" aria-hidden="true">:</span>
+                <label>
+                  <span>分</span>
+                  <select id="endMinuteSelect" aria-label="结束分钟"></select>
+                </label>
+                <span class="time-separator" aria-hidden="true">:</span>
+                <label>
+                  <span>秒</span>
+                  <select id="endSecondSelect" aria-label="结束秒"></select>
+                </label>
+                </div>
+              </div>
+              <p>默认从开始日 00:00:00 到结束日 23:59:59。</p>
+            </section>
+          </div>
+
+          <footer class="date-time-dialog-actions">
+            <button id="cancelDateTimeButton" class="button button-secondary" type="button">取消</button>
+            <button id="confirmDateTimeButton" class="button button-primary" type="button" disabled>应用范围</button>
+          </footer>
+        </div>
+      </dialog>
+
+      <section id="resultsPanel" class="results-panel" aria-labelledby="results-title" hidden>
+        <div class="results-heading">
+          <div class="panel-heading">
+            <div>
+              <h2 id="results-title">筛选结果</h2>
+              <p id="resultsSummary">每份文件分别生成一个 Excel</p>
+            </div>
+          </div>
+          <button id="downloadAllButton" class="button button-download" type="button">
+            下载全部结果
+          </button>
+        </div>
+        <div id="resultFiles" class="result-files"></div>
+      </section>
+
+      <section id="aiPanel" class="results-panel" aria-labelledby="ai-title" hidden>
+        <div class="results-heading">
+          <div class="panel-heading"><div><h2 id="ai-title">AI 整理与复核</h2><p id="aiDescription">日期筛选完成后，可整理命中记录并导出。</p></div></div>
+        </div>
+        <div class="ai-settings">
+          <label>模型接口地址<input id="aiApiBase" type="url" placeholder="https://api.example.com/v1" /></label>
+          <label>模型 ID<input id="aiModel" placeholder="gpt-4o-mini" /></label>
+          <label>API Key<input id="aiKey" type="password" autocomplete="off" /></label>
+        </div>
+        <section class="ai-field-panel" aria-labelledby="aiFieldsTitle">
+          <div class="ai-field-heading">
+            <div><h3 id="aiFieldsTitle">发送给模型的来源字段</h3><p>按字段名推荐常见分类字段。未识别时请手动选择，并检查单条预览。</p></div>
+            <span id="aiSelectedFieldsCount" class="ai-field-count">已选择 0 个字段</span>
+          </div>
+          <div class="ai-field-actions">
+            <button id="aiSelectRecommendedFieldsButton" class="button button-secondary button-small" type="button">按推荐选择</button>
+            <button id="aiSelectAllFieldsButton" class="button button-secondary button-small" type="button">全选</button>
+            <button id="aiClearFieldsButton" class="button button-secondary button-small" type="button">清空</button>
+          </div>
+          <div id="aiFieldSelection" class="ai-field-list" role="group" aria-label="发送给模型的字段"></div>
+          <details class="ai-request-preview"><summary>预览单条发送内容</summary><pre id="aiRequestPreview">筛选结果读取后会显示预览。</pre></details>
+        </section>
+        <details class="ai-rules"><summary>分类规则（可编辑）</summary><textarea id="aiRules" rows="10"></textarea></details>
+        <div class="ai-actions">
+          <button id="aiTestButton" class="button button-secondary" type="button" disabled>试请求一条</button>
+          <button id="aiRunButton" class="button button-primary" type="button" disabled>开始整理命中记录</button>
+          <button id="aiStopButton" class="button button-secondary" type="button" disabled>停止</button>
+          <button id="aiRetryButton" class="button button-secondary" type="button" disabled>重试失败记录</button>
+          <button id="aiExportButton" class="button button-download" type="button" disabled>导出各文件结果</button>
+          <button id="aiExportSummaryButton" class="button button-download" type="button" disabled>导出汇总表</button>
+        </div>
+        <p id="aiStatus" class="ai-status" role="status" aria-live="polite"></p>
+        <div class="table-scroll"><table class="results-table"><thead><tr><th>来源</th><th>留言分类</th><th>标准国家</th><th>需复核</th><th>判断依据</th><th>处理结果</th></tr></thead><tbody id="aiResultsBody"></tbody></table></div>
+      </section>
+
+      <footer class="page-footer">
+        <span>处理后只保留日期范围内的记录</span>
+        <span>下载文件为 .xlsx 格式</span>
+      </footer>
+    </main>
+  </body>
+</html>
